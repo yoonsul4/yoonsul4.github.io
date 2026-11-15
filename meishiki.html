@@ -1,16 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <head>
-  <!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-K5XN3MDHSX"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-K5XN3MDHSX');
-</script>
-<meta charset="UTF-8">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light">
@@ -302,43 +292,51 @@ function getEOT(month, day) {
 }
 
 // 大運計算
-function calcDaiun(birthY, birthM, birthD, monthPillarIdx, yearStem, gender, birthYear) {
+function calcDaiun(birthY, birthM, birthD, monthPillarIdx, yearStem, gender, birthYear, birthH, birthMi) {
   // 陽干: 甲(0)丙(2)戊(4)庚(6)壬(8), 陰干: 乙(1)丁(3)己(5)辛(7)癸(9)
   const isYangStem = yearStem % 2 === 0;
   const isMale = gender === 'm';
   // 順行: 陽男・陰女, 逆行: 陰男・陽女
   const isForward = (isYangStem && isMale) || (!isYangStem && !isMale);
 
-  // 節入り日を取得（日付のみ・時刻は使わない）
+  // 節入り: 日付のみ(日数計算用)と、時刻込み(どの節入りを基準にするかの判定用)
   function getTermDate(y, calMonth) {
     const t = ST[y] && ST[y][calMonth];
     if (!t) return null;
     return new Date(y, calMonth - 1, t.d).getTime();
   }
+  function getTermExact(y, calMonth) {
+    const t = ST[y] && ST[y][calMonth];
+    if (!t) return null;
+    return new Date(y, calMonth - 1, t.d, t.h, t.m).getTime();
+  }
 
-  // 生年月日のDate（時刻は使わない＝誕生日0:00基準で日付差を取る）
+  // 日数は暦日の差で数える（誕生日はカウントしない・時刻は使わない）
   const birthDate = new Date(birthY, birthM - 1, birthD).getTime();
+  // 基準にする節入りの判定だけは月柱と同じく出生時刻(補正なし)で行う
+  // → 節入り日当日の生まれでも、節入り時刻の前か後かで前後の節入りを正しく選ぶ
+  const birthExact = new Date(birthY, birthM - 1, birthD, birthH || 0, birthMi || 0).getTime();
+  const thisExact = getTermExact(birthY, birthM);
+  const passed = thisExact !== null && birthExact >= thisExact; // 当月の節入りを過ぎているか
 
   let days;
   if (isForward) {
-    // 次の節入り日までの日数（節入り日まで数え、誕生日はカウントしない）
-    const thisTermMs = getTermDate(birthY, birthM);
-    let nextTermMs, nextY = birthY, nextMo = birthM;
-    if (thisTermMs !== null && birthDate < thisTermMs) {
-      nextTermMs = thisTermMs;
+    // 次の節入り日までの日数
+    let nextTermMs;
+    if (!passed) {
+      nextTermMs = getTermDate(birthY, birthM);
     } else {
-      nextMo = birthM === 12 ? 1 : birthM + 1;
-      nextY = birthM === 12 ? birthY + 1 : birthY;
+      const nextMo = birthM === 12 ? 1 : birthM + 1;
+      const nextY = birthM === 12 ? birthY + 1 : birthY;
       nextTermMs = getTermDate(nextY, nextMo);
     }
     if (!nextTermMs) return null;
     days = Math.round((nextTermMs - birthDate) / 86400000);
   } else {
     // 前の節入り日までの日数
-    const thisTermMs = getTermDate(birthY, birthM);
     let prevTermMs;
-    if (thisTermMs !== null && birthDate >= thisTermMs) {
-      prevTermMs = thisTermMs;
+    if (passed) {
+      prevTermMs = getTermDate(birthY, birthM);
     } else {
       const prevMo = birthM === 1 ? 12 : birthM - 1;
       const prevY = birthM === 1 ? birthY - 1 : birthY;
@@ -459,7 +457,7 @@ function calc(){
   // 大運計算
   const gender = document.getElementById('gender').value;
   const yearStemIdx = yearIdx(py) % 10;
-  const daiun = calcDaiun(y, mo, d, mi2, yearStemIdx, gender, y);
+  const daiun = calcDaiun(y, mo, d, mi2, yearStemIdx, gender, y, h, mi);
 
   if (daiun) {
     const { runs, startAge, startMonth, isForward } = daiun;
